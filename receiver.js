@@ -3,8 +3,10 @@
 (function () {
   'use strict';
   var LOGO = 'core-music-logo.png';
+  var NS = 'urn:x-cast:com.coreapps.music'; // the sender's own messages: capabilities (in), waveform peaks (out from the sender)
   var context = cast.framework.CastReceiverContext.getInstance();
   var playerManager = context.getPlayerManager();
+  var EV = cast.framework.events.EventType;
 
   // Options: default queue handling (no queue UI), idle timeout stays ON (the receiver closes itself when idle).
   var options = new cast.framework.CastReceiverOptions();
@@ -12,12 +14,14 @@
   var playbackConfig = new cast.framework.PlaybackConfig();
   playbackConfig.autoResumeDuration = 5; // seconds of buffer before an automatic resume after a stall (audio, so short)
   options.playbackConfig = playbackConfig;
+  options.customNamespaces = {};
+  options.customNamespaces[NS] = cast.framework.system.MessageType.JSON;
 
   function $(id) { return document.getElementById(id); }
   var els = {
     splash: $('splash'), player: $('player'), cover: $('coverImg'), title: $('title'), artist: $('artist'),
     album: $('album'), state: $('state'), fill: $('fill'), cur: $('cur'), dur: $('dur'),
-    bar: $('bar'), wave: $('wave')
+    bar: $('bar'), wave: $('wave'), error: $('error'), errorDetail: $('errorDetail')
   };
 
   function fmt(s) {
@@ -36,15 +40,19 @@
     els.cover.src = u;
   }
 
-  // Waveform (optional). The sender may put precomputed peaks in the media's customData: "peaks": [n integers 0..100]
-  // (Core Music's 64 player bars, rounded). Nothing is decoded here. No peaks (or fewer than 16): the plain bar stays.
-  var SLOTS = 128, peaks = null, peaksFor = null, lastFrac = -1;
+  function media() { return playerManager.getMediaInformation && playerManager.getMediaInformation(); }
+  function songKey(mi) { return mi ? ((mi.customData && mi.customData.id) || mi.contentId || '') : ''; }
+
+  // Waveform (optional). The sender puts precomputed peaks in the media's customData ("peaks": [n integers 0..100], Core Music's 64
+  // player bars, rounded) for the song that starts and the next one, and sends the others as {type: 'peaks', id, peaks} messages on NS.
+  // Nothing is decoded here. No peaks (or fewer than 16): the plain bar stays.
+  var SLOTS = 128, peaks = null, peaksFor = null, lastFrac = -1, sentPeaks = {}, sentCount = 0;
   function readPeaks() {
-    var mi = playerManager.getMediaInformation && playerManager.getMediaInformation();
-    var id = mi ? (mi.contentId || '') : '';
+    var mi = media();
+    var id = songKey(mi);
     if (id === peaksFor) return;
     peaksFor = id; peaks = null; lastFrac = -1;
-    var p = mi && mi.customData && mi.customData.peaks;
+    var p = (mi && mi.customData && mi.customData.peaks) || sentPeaks[id];
     if (!p || !p.length || p.length < 16) return;
     var a = [], max = 0, i;
     for (i = 0; i < p.length; i++) { var v = Number(p[i]); v = isFinite(v) && v > 0 ? v : 0; a.push(v); if (v > max) max = v; }
@@ -107,13 +115,69 @@
     els.player.style.transform = 'translate(' + DRIFT[driftAt][0] + 'px,' + DRIFT[driftAt][1] + 'px)';
   }, 45000);
 
+  // Per-song level (ReplayGain). A song the sender sends untouched carries "gain" (linear, 0.25..1) in its customData; it is set on the
+  // media element when that song loads and starts, so it never lands on the wrong song. A song the sender converted already has its
+  // gain in the audio and carries none (1). The sender never changes the stream volume for this.
+  function gainOf(mi) {
+    var g = mi && mi.customData ? Number(mi.customData.gain) : NaN;
+    return isFinite(g) && g > 0 ? Math.min(1, Math.max(0.25, g)) : 1;
+  }
+  function mediaElement() { return document.querySelector('video.castMediaElement') || document.querySelector('audio, video'); }
+  function applyGain(mi) {
+    try {
+      var el = mediaElement(), g = gainOf(mi || media());
+      if (el && Math.abs(el.volume - g) > 0.001) el.volume = g;
+    } catch (e) {}
+  }
+
+  // Error screen: a song that cannot be played shows what happened instead of the idle splash. The next load clears it.
+  var errorShown = false;
+  function showError(text) {
+    errorShown = true;
+    els.errorDetail.textContent = text || '';
+    render();
+  }
+  function clearError() { if (errorShown) { errorShown = false; render(); } }
+
+  playerManager.addEventListener(EV.PLAYER_LOADING, function (e) { clearError(); applyGain(e && e.media); });
+  playerManager.addEventListener(EV.PLAYER_LOAD_COMPLETE, function () { applyGain(); });
+  playerManager.addEventListener(EV.PLAYING, function () { clearError(); applyGain(); });
+  playerManager.addEventListener(EV.ERROR, function (e) {
+    var code = e && (e.detailedErrorCode || (e.error && e.error.reason) || '');
+    showError(code ? 'Error ' + code : '');
+  });
+  playerManager.addEventListener(EV.MEDIA_FINISHED, function (e) {
+    if (e && e.endedReason === cast.framework.messages.IdleReason.ERROR) showError('');
+  });
+
+  // Sender messages: "hello" is answered with what this receiver can play (Core Music then converts only what it cannot);
+  // "peaks" are stored for that song's waveform.
+  context.addCustomMessageListener(NS, function (event) {
+    var m = event && event.data;
+    if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { m = null; } }
+    if (!m || !m.type) return;
+    if (m.type === 'hello') {
+      var caps = { type: 'caps', flac: false, wav: false };
+      try { caps.flac = !!context.canDisplayType('audio/flac'); } catch (e) {}
+      try { caps.wav = !!context.canDisplayType('audio/wav'); } catch (e) {}
+      try { context.sendCustomMessage(NS, event.senderId, caps); } catch (e) {}
+    } else if (m.type === 'peaks' && m.id && m.peaks && m.peaks.length) {
+      if (!sentPeaks[m.id]) sentCount++;
+      sentPeaks[m.id] = m.peaks;
+      if (sentCount > 60) { sentPeaks = {}; sentPeaks[m.id] = m.peaks; sentCount = 1; } // keep memory small on long casts
+      if (m.id === peaksFor && !peaks) { peaksFor = null; render(); }
+    }
+  });
+
   var data = {};
   var binder = new cast.framework.ui.PlayerDataBinder(data);
   var S = cast.framework.ui.State;
 
   function render() {
     var idle = !data.state || data.state === S.LAUNCHING || data.state === S.IDLE;
-    els.splash.classList.toggle('hidden', !idle);
+    var err = errorShown && idle;
+    els.error.classList.toggle('hidden', !err);
+    els.splash.classList.toggle('hidden', !idle || err);
     els.player.classList.toggle('hidden', idle);
     setAwake(data.state === S.PLAYING || data.state === S.BUFFERING || data.state === S.LOADING);
     if (idle) { shownCover = null; peaksFor = null; peaks = null; return; }

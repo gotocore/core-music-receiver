@@ -35,7 +35,7 @@ img { display: block; }
 .brand-name { justify-self: center; text-align: center; font-size: 4.4vh; font-weight: 700; letter-spacing: 0.04em; line-height: 1; margin-top: -0.09em; }
 .brand-logo { height: var(--art); width: auto; }   /* same height as the art, top-aligned, aspect kept by width:auto */
 
-/* title, artist, album: full width under the top row, centred horizontally (Jacob, Nov 1). Title keeps its 2-line ellipsis, artist and album one line each. */
+/* title, artist, album: full width under the top row, centred horizontally. Title keeps its 2-line ellipsis, artist and album one line each. */
 .text { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 1.2vh; padding-top: 3.4vh; overflow: hidden; text-align: center; }
 .title { font-size: 7vh; font-weight: 700; line-height: 1.12; padding: 0 1vh; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .artist { font-size: 5vh; line-height: 1.2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -49,3 +49,9 @@ img { display: block; }
 .times { display: flex; justify-content: space-between; font-size: 3.4vh; font-variant-numeric: tabular-nums; }
 #cur { color: var(--ink); } #dur { color: var(--sub); }
 #state { flex: 1; text-align: center; color: var(--sub); }
+
+/* error: shown instead of the idle splash when a song could not be played (cleared by the next load) */
+#error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; padding: var(--pad-y) var(--pad-x); text-align: center; }
+.error-logo { height: 30vh; width: auto; opacity: 0.6; }
+.error-title { font-size: 6vh; font-weight: 700; letter-spacing: 0.02em; }
+.error-detail { font-size: 3.6vh; color: var(--sub); }
