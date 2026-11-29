@@ -46,6 +46,7 @@
   // Waveform (optional). The sender puts precomputed peaks in the media's customData ("peaks": [n integers 0..100], Core Music's 64
   // player bars, rounded) for the song that starts and the next one, and sends the others as {type: 'peaks', id, peaks} messages on NS.
   // Nothing is decoded here. No peaks (or fewer than 16): the plain bar stays.
+  var ph = { shown: 0, anchor: 0, at: 0, last: -1, dur: 0, playing: false, wave: false, sec: -1 };
   var SLOTS = 128, peaks = null, peaksFor = null, lastFrac = -1, sentPeaks = {}, sentCount = 0;
   function readPeaks() {
     var mi = media();
@@ -69,8 +70,9 @@
     if (!w || !h) return;
     var dpr = window.devicePixelRatio || 1;
     if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); lastFrac = -1; }
-    if (frac === lastFrac) return;
-    lastFrac = frac;
+    var pxNow = Math.round(frac * c.width);
+    if (pxNow === lastFrac) return;
+    lastFrac = pxNow;
     var g = c.getContext('2d'), W = c.width, H = c.height;
     var slot = W / SLOTS, bw = slot * 0.62;
     g.clearRect(0, 0, W, H);
@@ -187,17 +189,49 @@
     els.album.textContent = md.albumName || '';
     setCover(data.thumbnailUrl || (md.images && md.images[0] && md.images[0].url));
     var cur = Number(data.currentTime) || 0, dur = Number(data.duration) || 0;
-    var frac = dur > 0 ? Math.min(1, cur / dur) : 0;
     readPeaks();
     var useWave = !!peaks;
     els.wave.classList.toggle('hidden', !useWave);
     els.bar.classList.toggle('hidden', useWave);
-    if (useWave) drawWave(frac); else els.fill.style.width = (frac * 100) + '%';
-    els.cur.textContent = fmt(cur);
+    ph.dur = dur; ph.wave = useWave; ph.playing = data.state === S.PLAYING;
+    phTick(cur, true);
     els.dur.textContent = dur > 0 ? fmt(dur) : '';
     els.state.textContent = data.state === S.PAUSED ? 'Paused'
       : (data.state === S.BUFFERING || data.state === S.LOADING) ? 'Loading' : '';
   }
+
+  // Smooth playhead, as the phone app's rememberPlayhead: the Cast framework only reports the position about once a second,
+  // so between reports the bar moves on every frame from the last report plus the time since (anchor + elapsed). A new report
+  // re-anchors; only a jump of more than 0.45 s (seek, buffering) snaps. The bar fill moves by transform (GPU, sub-pixel),
+  // not width, so the glow is not repainted; the waveform redraws only when the playhead crosses a device pixel.
+  function phTick(t, fromRender) {
+    var now = performance.now();
+    if (!ph.playing) { ph.shown = t; ph.anchor = t; ph.at = now; ph.last = t; }
+    else if (t !== ph.last) {
+      if (Math.abs(t - ph.shown) > 0.45) ph.shown = t;
+      ph.anchor = t; ph.at = now; ph.last = t;
+    }
+    if (fromRender) phDraw();
+  }
+  function phDraw() {
+    var d = ph.dur, shown = ph.shown;
+    if (d > 0) shown = Math.min(d, Math.max(0, shown));
+    var frac = d > 0 ? shown / d : 0;
+    if (ph.wave) drawWave(frac);
+    else els.fill.style.transform = 'translateX(' + ((frac - 1) * 100).toFixed(3) + '%)';
+    var sec = Math.floor(shown);
+    if (sec !== ph.sec) { ph.sec = sec; els.cur.textContent = fmt(shown); }
+  }
+  function phFrame() {
+    if (ph.playing && !els.player.classList.contains('hidden')) {
+      var t = playerManager.getCurrentTimeSec ? Number(playerManager.getCurrentTimeSec()) : NaN;
+      if (isFinite(t)) phTick(t, false);
+      ph.shown = ph.anchor + (performance.now() - ph.at) / 1000;
+      phDraw();
+    }
+    requestAnimationFrame(phFrame);
+  }
+  requestAnimationFrame(phFrame);
 
   binder.addEventListener(cast.framework.ui.PlayerDataEventType.ANY_CHANGE, render);
   render();
