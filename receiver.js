@@ -143,7 +143,7 @@
     phTick(cur, true);
     els.dur.textContent = dur > 0 ? fmt(dur) : '';
     els.state.textContent = data.state === S.PAUSED ? 'Paused'
-      : (data.state === S.BUFFERING || data.state === S.LOADING) ? 'Loading' : '';
+      : (data.state === S.BUFFERING || data.state === S.LOADING) ? 'Loading' : 'gotocore.app';
   }
 
   // Smooth playhead, as the phone app's rememberPlayhead: the Cast framework only reports the position about once a second,
