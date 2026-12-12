@@ -39,8 +39,8 @@ img { display: block; }
 /* title, artist, album: full width under the top row, centred horizontally. Title keeps its 2-line ellipsis, artist and album one line each. */
 .text { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 1.2vh; padding-top: 3.4vh; overflow: hidden; text-align: center; }
 .title { font-size: 7vh; font-weight: 700; line-height: 1.12; padding: 0 1vh; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.artist { font-size: 5vh; line-height: 1.2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.album { font-size: 4.2vh; line-height: 1.2; color: var(--sub); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.album { font-size: 5vh; line-height: 1.2; color: var(--sub); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.artist { font-size: 4.2vh; line-height: 1.2; color: var(--sub); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* progress: lives at the bottom, thick and bright. Always the standard progress bar (Jacob t3886u: no waveform on Cast). */
 .bottom { flex: none; display: flex; flex-direction: column; justify-content: flex-end; gap: 1.2vh; padding-top: 1vh; }
