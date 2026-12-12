@@ -45,9 +45,10 @@ img { display: block; }
 .bottom { flex: none; display: flex; flex-direction: column; justify-content: flex-end; gap: 1.2vh; padding-top: 1vh; }
 .bar { width: 100%; height: 2.6vh; border-radius: 1.3vh; background: var(--track); overflow: hidden; }
 .fill { width: 100%; height: 100%; transform: translateX(-100%); will-change: transform; border-radius: 1.3vh; background: var(--ink); box-shadow: 0 0 2vh rgba(255, 255, 255, 0.55); }
-.times { display: flex; justify-content: space-between; font-size: 3.4vh; font-variant-numeric: tabular-nums; }
-#cur { color: var(--ink); } #dur { color: var(--sub); }
-#state { flex: 1; text-align: center; color: var(--sub); }
+.times { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; font-size: 3.4vh; font-variant-numeric: tabular-nums; }
+#cur { color: var(--ink); text-align: left; }
+#state { color: var(--sub); text-align: center; }
+#dur { color: var(--sub); text-align: right; }
 
 /* error: shown instead of the idle splash when a song could not be played (cleared by the next load) */
 #error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; padding: var(--pad-y) var(--pad-x); text-align: center; }
